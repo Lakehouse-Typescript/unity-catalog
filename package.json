@@ -1,0 +1,81 @@
+{
+  "name": "unity-catalog",
+  "version": "0.1.0",
+  "description": "Embed or serve a governed lakehouse catalog for Delta, Iceberg, MLflow and OpenLineage.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./errors": {
+      "types": "./dist/error-catalog.d.ts",
+      "default": "./dist/error-catalog.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "unity-catalog": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
+    "test": "npm run build && npm run typecheck && node --test test/*.test.mjs",
+    "example": "npm run build && node examples/orders.mjs",
+    "start": "node dist/cli.js",
+    "format": "prettier --write src test examples scripts package.json",
+    "format:check": "prettier --check src test examples scripts package.json",
+    "prepack": "npm run build",
+    "test:postgres": "npm run build && node scripts/test-postgres.mjs",
+    "test:local": "npm run build && UC_LOCAL_STACK=1 node --test test/interop.test.mjs",
+    "coverage": "npm run build && node --experimental-test-coverage --test --test-coverage-include=\"dist/**/*.js\" test/*.test.mjs",
+    "test:reference": "npm run build && node scripts/test-reference.mjs",
+    "test:openapi": "npm run build && node scripts/test-openapi.mjs",
+    "test:packed": "node scripts/test-packed.mjs"
+  },
+  "dependencies": {
+    "iceberg-typescript": ">=0.10.0",
+    "openlineage": ">=0.2.0",
+    "pg": ">=8.8.0"
+  },
+  "peerDependencies": {
+    "@aws-sdk/client-sts": ">=3.0.0",
+    "delta-typescript": ">=0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@aws-sdk/client-sts": {
+      "optional": true
+    },
+    "delta-typescript": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@aws-sdk/client-sts": ">=3.0.0",
+    "@types/node": ">=22.15.0",
+    "@types/pg": ">=8.6.0",
+    "ajv": ">=8.0.0",
+    "delta-typescript": ">=0.1.0",
+    "mlflow-typescript": ">=0.1.0",
+    "prettier": ">=3.0.0",
+    "typescript": ">=5.9.0",
+    "yaml": ">=2.0.0"
+  }
+}
