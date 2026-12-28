@@ -1,74 +1,23 @@
-import { createHash } from 'node:crypto';
+import type { RowScans } from './row-scans.js';
 import { scopeFor, vend } from './credentials.js';
 import { delta } from './delta.js';
-import { CatalogError, denied, invalid, method, missing, unsupported } from './errors.js';
-import { governance, permissions, project, roles } from './governance.js';
+import { denied, method, missing } from './errors.js';
+import { governance, permissions, roles } from './governance.js';
 import { iceberg } from './iceberg.js';
 import { ingest, lineage } from './lineage.js';
 import { addVersion, mlflow, versions } from './models.js';
 import { create, drop, exists, listing, search, stage, update } from './resources.js';
 import { describe, type Session } from './store.js';
-import { collections, type Collection, type Row, type TableInfo } from './types.js';
-import { bool, fullName, int, list, object, oneOf, pageCursor, qualified } from './validate.js';
+import { collections, type Collection, type Row } from './types.js';
+import { bool, fullName, int, list, oneOf, qualified, str } from './validate.js';
 
-async function rows(s: Session, full: string, q: URLSearchParams, signal: AbortSignal) {
-  const e = await s.get('table', full);
-  await s.use(e);
-  await s.require(e, 'SELECT');
-  const read = s.options.readRows;
-  if (!read) unsupported('Configure a trusted row reader');
-  const limit = int(q.get('limit') ?? 1000, 'limit', 1, 10000);
-  const paginate = bool(q.get('include_page_token') ?? true, 'include_page_token');
-  const scope = createHash('sha256')
-    .update(
-      JSON.stringify([
-        e.id,
-        e.updated_at,
-        s.user.id,
-        [...s.subjects].sort(),
-        Object.entries(s.user.attributes ?? {}).sort(([a], [b]) => a.localeCompare(b)),
-      ]),
-    )
-    .digest('base64url');
-  const { after, token } = pageCursor(q, scope);
-  const [position, expected, extra] = after.split(':');
-  if (after && (expected === undefined || extra !== undefined)) invalid('Invalid row cursor');
-  const offset = after ? int(position, 'row cursor', 1) : 0;
-  await s.audit(e, 'read.rows');
-  return async () => {
-    let snapshot = '';
-    const changed = () => {
-      throw new CatalogError(409, 'STALE_PAGE_TOKEN', 'Source changed. Restart the row scan.');
-    };
-    const result: Row[] = [];
-    let matched = 0;
-    const source = await read(structuredClone(describe(e)) as unknown as TableInfo, signal, {
-      setSnapshot(revision) {
-        snapshot = createHash('sha256').update(revision).digest('base64url');
-        if (after && snapshot !== expected) changed();
-      },
-    });
-    // The cursor counts permitted rows, keeping filtered rows out of page boundaries.
-    for await (const input of source) {
-      signal.throwIfAborted();
-      const row = project(s, e, object(input, 'row'));
-      if (!row || matched++ < offset) continue;
-      if (after && snapshot !== expected) changed();
-      if (result.length === limit)
-        return { rows: result, next_page_token: token(offset + limit + ':' + snapshot) };
-      result.push(row);
-      if (!paginate && result.length === limit) break;
-    }
-    if (after && (snapshot !== expected || matched < offset)) changed();
-    return { rows: result };
-  };
-}
 export async function route(
   s: Session,
   req: Request,
   path: string[],
   q: URLSearchParams,
   b: Row,
+  scans: RowScans,
 ): Promise<unknown> {
   const verb = req.method;
   if (path[0] !== 'api') missing('Unknown API');
@@ -141,9 +90,19 @@ export async function route(
     const model = await s.get('registered_model', fullName({ ...b, name: b.model_name }, 'registered_model'));
     return addVersion(s, model, b);
   }
+  if (
+    root === 'tables' &&
+    parts.length === 4 &&
+    action === 'rows' &&
+    parts[3] === 'close' &&
+    verb === 'POST'
+  ) {
+    const key = str(b.scan_id, 'scan_id');
+    return () => scans.release(key, s.user.id, id);
+  }
   if (root === 'tables' && parts.length === 3 && verb === 'GET') {
     if (action === 'exists') return exists(s, id);
-    if (action === 'rows') return rows(s, id, q, req.signal);
+    if (action === 'rows') return scans.page(s, id, q, req.signal);
   }
   const e = await s.get(kind, id);
   if (root === 'models' && action === 'versions') return versions(s, e, verb, parts.slice(3), b);

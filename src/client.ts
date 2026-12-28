@@ -153,12 +153,19 @@ export class UnityCatalogClient {
     table: string,
     { signal, limit, page_token }: RowPageOptions,
     paginate: boolean,
+    retain = false,
+    scan?: string,
   ) {
-    return this.request<RowPage<T>>(
+    return this.request<RowPage<T> & { scan_id?: string }>(
       'GET',
       'tables/' + segment(table) + '/rows',
       undefined,
-      { limit, page_token, ...(!paginate && { include_page_token: false }) },
+      {
+        limit,
+        page_token,
+        ...(!paginate && { include_page_token: false }),
+        ...(retain && { retain_scan: true, scan_id: scan }),
+      },
       signal,
     );
   }
@@ -172,18 +179,29 @@ export class UnityCatalogClient {
     let params = options;
     const seen = new Set<string>();
     if (params.page_token) seen.add(params.page_token);
-    while (true) {
-      params.signal?.throwIfAborted();
-      const page = await this.rowsPage<T>(table, params);
-      for (const row of page.rows) {
+    let scan: string | undefined;
+    try {
+      while (true) {
         params.signal?.throwIfAborted();
-        yield row;
+        const page = await this.readPage<T>(table, params, true, true, scan);
+        scan = page.scan_id;
+        for (const row of page.rows) {
+          params.signal?.throwIfAborted();
+          yield row;
+        }
+        if (!page.next_page_token) return;
+        if (seen.has(page.next_page_token))
+          throw new CatalogError(502, 'INVALID_RESPONSE', 'Repeated page token');
+        seen.add(page.next_page_token);
+        params = { ...options, page_token: page.next_page_token };
       }
-      if (!page.next_page_token) return;
-      if (seen.has(page.next_page_token))
-        throw new CatalogError(502, 'INVALID_RESPONSE', 'Repeated page token');
-      seen.add(page.next_page_token);
-      params = { ...options, page_token: page.next_page_token };
+    } finally {
+      if (scan) {
+        // Cleanup also runs after cancellation. Abandoned scans expire on the server.
+        await this.request('POST', 'tables/' + segment(table) + '/rows/close', { scan_id: scan }).catch(
+          () => {},
+        );
+      }
     }
   }
   credentials(input: CredentialRequest) {

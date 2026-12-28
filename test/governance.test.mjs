@@ -261,3 +261,125 @@ test('bounded array reads stop the source at the requested limit', async (t) => 
   assert.equal((await root.rows(full, { limit: 1 })).length, 1);
   assert.equal(fetched, 1);
 });
+
+test('iterateRows visits each source row exactly once across 100 governed pages', async (t) => {
+  let opens = 0;
+  let visited = 0;
+  let closed = 0;
+  const { root, reader } = await fixture(t, {
+    readRows: function* (_, signal, ctx) {
+      opens++;
+      ctx.setSnapshot('v1');
+      try {
+        for (let id = 0; id < 10000; id++) {
+          signal.throwIfAborted();
+          visited++;
+          yield { id, region: 'eu', card: 'private-0123' };
+        }
+      } finally {
+        closed++;
+      }
+    },
+  });
+  await root.create('tables', table);
+  await grantRead(root);
+  await root.setPolicy(full, {
+    filter: { column: 'region', op: 'eq', attribute: 'region' },
+    masks: { card: { type: 'last4' } },
+  });
+  let count = 0;
+  for await (const row of reader.iterateRows(full, { limit: 100 })) {
+    assert.equal(row.id, count++);
+    assert.equal(row.card, '****0123');
+  }
+  assert.deepEqual({ count, opens, visited, closed }, { count: 10000, opens: 1, visited: 10000, closed: 1 });
+});
+
+test('retained scans release the source on break, abort, policy changes and revoked grants', async (t) => {
+  let closed = 0;
+  const { root, reader } = await fixture(t, {
+    readRows: async function* () {
+      try {
+        for (let id = 0; id < 10; id++) yield { id, region: 'eu', card: 'private-0123' };
+      } finally {
+        closed++;
+      }
+    },
+  });
+  await root.create('tables', table);
+  await grantRead(root);
+  const early = reader.iterateRows(full, { limit: 1 });
+  assert.equal((await early.next()).value.id, 0);
+  await early.return();
+  assert.equal(closed, 1);
+  const controller = new AbortController();
+  const aborted = reader.iterateRows(full, { limit: 1, signal: controller.signal });
+  await aborted.next();
+  controller.abort();
+  await assert.rejects(aborted.next(), { name: 'AbortError' });
+  assert.equal(closed, 2);
+  const changed = reader.iterateRows(full, { limit: 1 });
+  await changed.next();
+  await root.setPolicy(full, { masks: { card: { type: 'null' } } });
+  await assert.rejects(changed.next(), { status: 400 });
+  assert.equal(closed, 3);
+  const revoked = reader.iterateRows(full, { limit: 1 });
+  assert.equal((await revoked.next()).value.card, null);
+  await root.grant('table', full, [{ principal: 'vera', remove: ['SELECT'] }]);
+  await assert.rejects(revoked.next(), { status: 403 });
+  assert.equal(closed, 4);
+});
+
+test('resume tokens survive a released scan and still check the source revision', async (t) => {
+  let revision = 'v1';
+  let closed = 0;
+  const { root, reader } = await fixture(t, {
+    readRows: function* (_, __, ctx) {
+      ctx.setSnapshot(revision);
+      try {
+        for (let id = 0; id < 6; id++) yield { id, region: id % 2 ? 'eu' : 'us' };
+      } finally {
+        closed++;
+      }
+    },
+  });
+  await root.create('tables', table);
+  await grantRead(root);
+  await root.setPolicy(full, { filter: { column: 'region', op: 'eq', attribute: 'region' } });
+  const path = 'tables/' + full + '/rows';
+  const page = await reader.request('GET', path, undefined, { retain_scan: true, limit: 1 });
+  assert.ok(page.scan_id);
+  assert.equal(page.rows[0].id, 1);
+  assert.equal(closed, 0);
+  const options = { retain_scan: true, limit: 1, scan_id: page.scan_id, page_token: page.next_page_token };
+  await assert.rejects(root.request('GET', path, undefined, options), { status: 400 });
+  await assert.rejects(root.request('POST', path + '/close', { scan_id: page.scan_id }), { status: 400 });
+  assert.equal(closed, 0);
+  await reader.request('POST', path + '/close', { scan_id: page.scan_id });
+  assert.equal(closed, 1);
+  const resumed = await reader.request('GET', path, undefined, { ...options, limit: 2 });
+  assert.deepEqual(
+    resumed.rows.map((r) => r.id),
+    [3, 5],
+  );
+  assert.equal(resumed.next_page_token, undefined);
+  assert.equal(closed, 2);
+  revision = 'v2';
+  await assert.rejects(reader.request('GET', path, undefined, options), { code: 'STALE_PAGE_TOKEN' });
+});
+
+test('a reader that reports a changed revision in an active scan stops the next page', async (t) => {
+  const { root } = await fixture(t, {
+    readRows: function* (_, __, ctx) {
+      ctx.setSnapshot('one');
+      yield { id: 1 };
+      yield { id: 2 };
+      ctx.setSnapshot('two');
+      yield { id: 3 };
+    },
+  });
+  await root.create('tables', table);
+  const rows = root.iterateRows(full, { limit: 1 });
+  assert.equal((await rows.next()).value.id, 1);
+  await assert.rejects(rows.next(), { code: 'STALE_PAGE_TOKEN' });
+});

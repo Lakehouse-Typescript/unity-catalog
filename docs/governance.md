@@ -74,7 +74,11 @@ for await (const row of reader.iterateRows(table, { limit: 2_000 })) {
 
 Over HTTP, pass `next_page_token` back as `page_token`. The final page contains just `rows`. A token belongs to one table revision and reader context. Restart the scan after changes to the table, policy, reader context or source snapshot. Local reads check the Iceberg metadata pointer or the Delta table ID and version.
 
-Custom readers should yield a stable order on each request. A reader can call `context.setSnapshot(revision)` on its third argument before yielding the first row. The server reopens the source and skips previously matched rows, so larger pages reduce repeated scanning. Pass an `AbortSignal` as `signal` to stop a scan.
+Use `iterateRows()` for a full scan. It keeps one reader open across pages and checks grants, policy and reader identity on each request. The server holds at most one matching row of lookahead per paused scan. Breaking out of the loop releases the reader. Pass an `AbortSignal` as `signal` for cancellation.
+
+Use `rowsPage()` for independently replayable pages. Each request opens the source and skips previously matched rows. The same portable page token lets iteration resume after a server restart, a change of server, or 60 seconds of inactivity. Each server retains up to 128 paused iterators and uses portable pagination for additional scans.
+
+Custom readers should pin a snapshot for the life of the iterator and yield a stable order on each request. Call `context.setSnapshot(revision)` before yielding the first row to check the revision when resuming from a portable token. A reader can report a changed revision during iteration to stop the scan.
 
 ## Discover and revoke
 

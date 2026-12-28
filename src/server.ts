@@ -9,6 +9,7 @@ import { location } from './locations.js';
 import { flush } from './lineage.js';
 import { Session } from './store.js';
 import { route } from './routes.js';
+import { RowScans } from './row-scans.js';
 import { int, object, list, principal } from './validate.js';
 import type { Authenticate, CatalogOptions, Principal, Row } from './types.js';
 
@@ -129,6 +130,7 @@ export async function createUnityCatalog(options: CatalogOptions): Promise<Unity
   const limit = int(options.maxRequestBytes ?? 4 * 1024 * 1024, 'maxRequestBytes', 1);
   if (options.icebergDraftTtlMs !== undefined) int(options.icebergDraftTtlMs, 'icebergDraftTtlMs', 1);
   const warehouse = location(options.warehouse ?? resolve('warehouse'));
+  const scans = new RowScans();
   const db = await openDatabase(options.database ?? ':memory:');
   let server: Server | undefined;
   let closing: Promise<void> | undefined;
@@ -164,7 +166,7 @@ export async function createUnityCatalog(options: CatalogOptions): Promise<Unity
         req.signal.throwIfAborted();
         const s = new Session(sql, user, options, warehouse);
         await s.init();
-        return route(s, req, path, url.searchParams, body);
+        return route(s, req, path, url.searchParams, body, scans);
       });
       const value = typeof result === 'function' ? await result() : result;
       const response =
@@ -253,6 +255,7 @@ export async function createUnityCatalog(options: CatalogOptions): Promise<Unity
       return (closing ??= (async () => {
         if (server) await new Promise<void>((ok) => server!.close(() => ok()));
         await Promise.allSettled(pending);
+        await scans.close();
         await db.close();
       })());
     },
