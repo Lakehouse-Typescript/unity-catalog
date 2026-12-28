@@ -4,12 +4,13 @@ import { delta } from './delta.js';
 import { denied, method, missing } from './errors.js';
 import { governance, permissions, roles } from './governance.js';
 import { iceberg } from './iceberg.js';
-import { ingest, lineage } from './lineage.js';
+import { audit, lineage } from './event-history.js';
+import { ingest } from './lineage.js';
 import { addVersion, mlflow, versions } from './models.js';
 import { create, drop, exists, listing, search, stage, update } from './resources.js';
 import { describe, type Session } from './store.js';
 import { collections, type Collection, type Row } from './types.js';
-import { bool, fullName, int, list, oneOf, qualified, str } from './validate.js';
+import { bool, fullName, list, oneOf, qualified, str } from './validate.js';
 
 export async function route(
   s: Session,
@@ -47,17 +48,7 @@ export async function route(
       return { metastore_id: (await s.get('metastore', 'metastore')).id };
     if (root === 'search' && verb === 'GET') return search(s, q);
     if (root === 'lineage' && verb === 'GET') return lineage(s, q);
-    if (root === 'audit' && verb === 'GET') {
-      if (!s.user.admin) denied();
-      const max = int(q.get('max_results') ?? 100, 'max_results', 1, 1000);
-      const target = q.get('target');
-      const events = await s.sql.query<Row>(
-        'SELECT * FROM uc_audit' + (target ? ' WHERE target=?' : '') + ' ORDER BY ts DESC,id DESC LIMIT ?',
-        ...(target ? [target] : []),
-        max,
-      );
-      return { events: events.map((row) => ({ ...row, ts: Number(row.ts) })) };
-    }
+    if (root === 'audit' && verb === 'GET') return audit(s, q);
     if (root === 'staging-tables' && verb === 'POST') return describe(await stage(s, b));
     if (root === 'staging-tables' && verb === 'GET') {
       const e = await s.lookup('staging', qualified(q.get('full_name'), 'table'));

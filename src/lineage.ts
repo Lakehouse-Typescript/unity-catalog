@@ -4,7 +4,7 @@ import type { Database, SQL } from './database.js';
 import type { Entity, Session } from './store.js';
 import type { CatalogOptions } from './types.js';
 import { denied, invalid } from './errors.js';
-import { int, str } from './validate.js';
+import { int } from './validate.js';
 
 async function persist(sql: SQL, event: OpenLineageEvent, pending: boolean) {
   const json = JSON.stringify(event);
@@ -56,20 +56,6 @@ export async function ingest(s: Session, value: unknown) {
   }
   if (!Number.isFinite(Date.parse(value.eventTime))) invalid('Invalid eventTime');
   return persist(s.sql, value, false);
-}
-export async function lineage(s: Session, query: URLSearchParams) {
-  if (!s.user.admin) denied();
-  const dataset = str(query.get('dataset'), 'dataset');
-  const namespace = query.get('namespace');
-  const rows = await s.sql.query<{ event: string }>(
-    `SELECT event FROM uc_lineage WHERE id IN
-    (SELECT event_id FROM uc_datasets WHERE dataset=? ${namespace ? 'AND namespace=?' : ''})
-    ORDER BY ts DESC,id DESC LIMIT ?`,
-    dataset,
-    ...(namespace ? [namespace] : []),
-    int(query.get('max_results') ?? 100, 'max_results', 1, 1000),
-  );
-  return { events: rows.map((r) => JSON.parse(r.event)) };
 }
 export async function flush(db: Database, sink: CatalogOptions['lineage'], limit = 100) {
   if (!sink) return 0;

@@ -57,10 +57,12 @@ const ddl = [
     kind TEXT NOT NULL, target TEXT NOT NULL, object_id TEXT NOT NULL
   )`,
   'CREATE INDEX IF NOT EXISTS uc_audit_time ON uc_audit(ts,id)',
+  'CREATE INDEX IF NOT EXISTS uc_audit_target_time ON uc_audit(target,ts,id)',
   `CREATE TABLE IF NOT EXISTS uc_lineage (
     id TEXT PRIMARY KEY, ts BIGINT NOT NULL, event TEXT NOT NULL, pending INTEGER NOT NULL
   )`,
   'CREATE INDEX IF NOT EXISTS uc_lineage_queue ON uc_lineage(pending,ts,id)',
+  'CREATE INDEX IF NOT EXISTS uc_lineage_time ON uc_lineage(ts,id)',
   `CREATE TABLE IF NOT EXISTS uc_datasets (
     event_id TEXT REFERENCES uc_lineage(id) ON DELETE CASCADE,
     namespace TEXT NOT NULL, dataset TEXT NOT NULL, direction TEXT NOT NULL,

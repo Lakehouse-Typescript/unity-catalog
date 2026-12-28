@@ -90,3 +90,26 @@ await admin.grant('table', table, [{ principal, remove: ['SELECT'] }]);
 ```
 
 Search matches names, comments, object tags and column tags. Results follow visibility rules. Review direct grants with `permissions(kind, fullName)` and recent administrative actions with `GET /audit?target=retail.sales.orders`. Access decisions use current grants on the next request.
+
+## Read audit and lineage history
+
+Metastore administrators can follow every action on a table or find the jobs that read and wrote a dataset. Both histories start with the newest events.
+
+```ts
+for await (const event of admin.iterateAudit({ target: table })) {
+  console.log(new Date(event.ts), event.principal, event.action);
+}
+
+const query = { dataset: table, max_results: 250 };
+const first = await admin.lineagePage(query);
+for (const event of first.events) console.log(event.eventTime);
+if (first.next_page_token) {
+  for await (const event of admin.iterateLineage({ ...query, page_token: first.next_page_token })) {
+    console.log(event.eventTime);
+  }
+}
+```
+
+Use `auditPage` or `lineagePage` to checkpoint a scan. Each page returns `events` and includes `next_page_token` when more results follow. Pass it as `page_token` with the same filters, including after a restart. Each request accepts `max_results` from 1 to 1,000 and defaults to 100. Pass an `AbortSignal` as `signal` to cancel a read.
+
+The HTTP endpoints are `GET /audit` with an optional `target` and `GET /lineage` with a required `dataset` and optional `namespace`. Pages resume after the last event by timestamp and ID. Start a fresh scan to see newer events. A late delivery with an earlier timestamp can appear on a later page.

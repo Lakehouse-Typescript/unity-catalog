@@ -1,7 +1,10 @@
+import type { OpenLineageEvent } from 'openlineage';
 import {
   createUnityCatalog,
   bearerTokens,
   UnityCatalogClient,
+  type AuditEvent,
+  type EventPage,
   type Policy,
   type TableInfo,
   type TemporaryCredentials,
@@ -34,6 +37,11 @@ export async function checkConsumer(token: string) {
     rows.next_page_token ? { page_token: rows.next_page_token } : {},
   );
   await iter.return(undefined);
+  const audit: EventPage<AuditEvent> = await c.auditPage({ target: table.full_name });
+  const lineage: AsyncGenerator<OpenLineageEvent> = c.iterateLineage({ dataset: table.full_name });
+  await lineage.return(undefined);
+  // @ts-expect-error Lineage lookups require a dataset name.
+  await c.lineagePage({ namespace: 'warehouse' });
   const model: Resource<'models'> = await c.get('models', 'demo.dev.model');
   const page = await c.list('models');
   const key = await c.get('credentials', 'stage');
@@ -45,5 +53,5 @@ export async function checkConsumer(token: string) {
   await c.update('tables', table.full_name, { columns: [{ name: 'id', type_name: 'BAD' }] });
   // @ts-expect-error Model creation requires a catalog and a schema.
   await c.create('models', { name: 'demo' });
-  return [id, model.id, creds.expiration_time, page.registered_models[0]?.full_name];
+  return [id, audit.events[0]?.ts, model.id, creds.expiration_time, page.registered_models[0]?.full_name];
 }

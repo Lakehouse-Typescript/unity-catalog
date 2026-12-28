@@ -1,10 +1,15 @@
+import type { OpenLineageEvent } from 'openlineage';
 import { CatalogError } from './errors.js';
 import type {
+  AuditEvent,
+  AuditOptions,
   Change,
   Collection,
   CredentialRequest,
+  EventPage,
   Inputs,
   Kind,
+  LineageOptions,
   ModelVersion,
   Page,
   PageOptions,
@@ -31,6 +36,27 @@ export interface ClientOptions {
 function segment(value: string) {
   if (!value || value === '.' || value === '..') throw new TypeError('Expected a resource name');
   return encodeURIComponent(value);
+}
+async function* iterateEvents<T, O extends AuditOptions | LineageOptions>(
+  options: O,
+  read: (query: O) => Promise<EventPage<T>>,
+): AsyncGenerator<T> {
+  const seen = new Set<string>();
+  if (options.page_token) seen.add(options.page_token);
+  let query = options;
+  while (true) {
+    options.signal?.throwIfAborted();
+    const { events, next_page_token } = await read(query);
+    if (next_page_token && seen.has(next_page_token))
+      throw new CatalogError(502, 'INVALID_RESPONSE', 'Repeated page token');
+    for (const event of events) {
+      options.signal?.throwIfAborted();
+      yield event;
+    }
+    if (!next_page_token) return;
+    seen.add(next_page_token);
+    query = { ...options, page_token: next_page_token };
+  }
 }
 export class UnityCatalogClient {
   readonly #base: URL;
@@ -148,6 +174,18 @@ export class UnityCatalogClient {
     options: { q?: string; tag?: string; value?: string; max_results?: number; page_token?: string } = {},
   ) {
     return this.request<{ results: Row[]; next_page_token?: string }>('GET', 'search', undefined, options);
+  }
+  auditPage({ signal, ...query }: AuditOptions = {}) {
+    return this.request<EventPage<AuditEvent>>('GET', 'audit', undefined, query, signal);
+  }
+  iterateAudit(options: AuditOptions = {}) {
+    return iterateEvents(options, (query) => this.auditPage(query));
+  }
+  lineagePage({ signal, ...query }: LineageOptions) {
+    return this.request<EventPage<OpenLineageEvent>>('GET', 'lineage', undefined, query, signal);
+  }
+  iterateLineage(options: LineageOptions) {
+    return iterateEvents(options, (query) => this.lineagePage(query));
   }
   private readPage<T extends Row>(
     table: string,

@@ -17,3 +17,4 @@
 
 - [Search by tag](docs/governance.md#discover-and-revoke) to find datasets with matching table or column metadata.
 - Send [OpenLineage events](docs/integrations.md#openlineage) to index the input and output datasets of a run.
+- [Read audit and lineage history](docs/governance.md#read-audit-and-lineage-history) page by page or resume a saved position after a restart.

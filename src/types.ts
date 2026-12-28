@@ -201,6 +201,31 @@ export interface ModelVersion extends VersionInput, History {
   status: 'PENDING_REGISTRATION' | 'READY' | 'FAILED_REGISTRATION';
   storage_location: string;
 }
+export interface AuditEvent {
+  id: string;
+  ts: number;
+  principal: string;
+  action: string;
+  kind: Kind | 'staging' | 'iceberg_draft';
+  target: string;
+  object_id: string;
+}
+export interface EventPage<T> {
+  events: T[];
+  next_page_token?: string;
+}
+interface EventOptions {
+  max_results?: number;
+  page_token?: string;
+  signal?: AbortSignal;
+}
+export interface AuditOptions extends EventOptions {
+  target?: string;
+}
+export interface LineageOptions extends EventOptions {
+  dataset: string;
+  namespace?: string;
+}
 export interface RowPageOptions {
   limit?: number;
   page_token?: string;
