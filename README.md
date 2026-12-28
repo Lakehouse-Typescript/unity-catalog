@@ -2,7 +2,7 @@
 
 Manage Delta Lake tables, Apache Iceberg tables and MLflow model versions in one catalog. Run a REST server in Node.js or embed the catalog in your application. Store metadata in SQLite or PostgreSQL.
 
-Node.js 22.15+ · [Server and client examples](docs/usage.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.15+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/unity-catalog/blob/main/FEATURES.md) · [Server and client examples](docs/usage.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 

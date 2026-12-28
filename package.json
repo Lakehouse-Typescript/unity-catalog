@@ -2,11 +2,21 @@
   "name": "unity-catalog",
   "version": "0.1.0",
   "description": "Embed or serve a governed lakehouse catalog for Delta, Iceberg, MLflow and OpenLineage.",
+  "keywords": [
+    "unity-catalog",
+    "lakehouse",
+    "data-catalog",
+    "delta-lake",
+    "iceberg",
+    "mlflow",
+    "openlineage",
+    "typescript"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Lakehouse-Typescript/unity-catalog.git"
   },
-  "homepage": "https://github.com/Lakehouse-Typescript/unity-catalog",
+  "homepage": "https://github.com/Lakehouse-Typescript/unity-catalog#readme",
   "bugs": {
     "url": "https://github.com/Lakehouse-Typescript/unity-catalog/issues"
   },
@@ -40,6 +50,7 @@
     "examples",
     "docs",
     "README.md",
+    "FEATURES.md",
     "LICENSE"
   ],
   "scripts": {
