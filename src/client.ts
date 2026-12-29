@@ -1,5 +1,5 @@
 import type { OpenLineageEvent } from 'openlineage';
-import { CatalogError } from './errors.js';
+import { CatalogError, invalid } from './errors.js';
 import type {
   AuditEvent,
   AuditOptions,
@@ -187,13 +187,17 @@ export class UnityCatalogClient {
   iterateLineage(options: LineageOptions) {
     return iterateEvents(options, (query) => this.lineagePage(query));
   }
-  private readPage<T extends Row>(
+  private async readPage<T extends Row>(
     table: string,
-    { signal, limit, page_token }: RowPageOptions,
+    { signal, limit, page_token, delta_version, iceberg_snapshot_id }: RowPageOptions,
     paginate: boolean,
     retain = false,
     scan?: string,
   ) {
+    for (const id of [delta_version, iceberg_snapshot_id]) {
+      if (typeof id === 'number' && !Number.isSafeInteger(id))
+        invalid('Use a safe integer, bigint or decimal string for a row version');
+    }
     return this.request<RowPage<T> & { scan_id?: string }>(
       'GET',
       'tables/' + segment(table) + '/rows',
@@ -201,6 +205,8 @@ export class UnityCatalogClient {
       {
         limit,
         page_token,
+        delta_version,
+        iceberg_snapshot_id,
         ...(!paginate && { include_page_token: false }),
         ...(retain && { retain_scan: true, scan_id: scan }),
       },

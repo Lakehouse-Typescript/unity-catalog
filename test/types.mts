@@ -32,6 +32,8 @@ export async function checkConsumer(token: string) {
   await c.setPolicy(table.full_name, policy);
   const rows = await c.rowsPage<{ id: number }>(table.full_name, { limit: 10 });
   const id: number | undefined = rows.rows[0]?.id;
+  await c.rows(table.full_name, { delta_version: 0n });
+  await c.rowsPage('demo.dev.archive', { iceberg_snapshot_id: '9007199254740993', limit: 1 });
   const iter: AsyncGenerator<{ id: number }> = c.iterateRows<{ id: number }>(
     table.full_name,
     rows.next_page_token ? { page_token: rows.next_page_token } : {},

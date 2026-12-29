@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { join } from 'node:path';
-import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile, stat } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { fixture, table, scope, fakeCredentials, grantRead } from './helpers.mjs';
 import { createMetadata, stringifyIcebergJson } from 'iceberg-typescript/metadata';
@@ -475,4 +475,174 @@ test('local Delta and Iceberg scans detect changing data between pages', async (
     const rows = await Array.fromAsync(root.iterateRows(full, { limit: 1 }));
     assert.deepEqual(rows.map((row) => row.id).sort(), [1, 2, 3]);
   }
+});
+
+test('pinned local scans resume after an append and catalog restart in both formats', async (t) => {
+  const { app, root, endpoint, settings } = await fixture(t);
+  const path = join(settings.warehouse, 'history');
+  const rows = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  const source = await delta.createTable(
+    path,
+    {
+      type: 'struct',
+      fields: [{ name: 'id', type: 'integer', nullable: false, metadata: {} }],
+    },
+    { rows },
+  );
+  const registered = await root.create('tables', {
+    ...table,
+    name: 'history',
+    storage_location: path,
+    columns: [{ name: 'id', type_name: 'INT' }],
+  });
+  const ice = await connect(endpoint);
+  await ice.createTable(id, schema);
+  await ice.append(id, rows);
+  const snapshot = (await ice.loadTableMetadata(id)).metadata['current-snapshot-id'];
+  const targets = [
+    [registered.full_name, { delta_version: source.version }],
+    ['main.sales.orders', { iceberg_snapshot_id: snapshot }],
+  ];
+  const before = await Promise.all(
+    targets.map(([name, version]) => root.rowsPage(name, { ...version, limit: 1 })),
+  );
+  await source.append([{ id: 4 }]);
+  await ice.append(id, [{ id: 4 }]);
+  await app.close();
+  const restored = await createUnityCatalog(settings);
+  t.after(() => restored.close());
+  const reader = restored.as({ id: 'owner', admin: true });
+  for (const [i, [name, version]] of targets.entries()) {
+    const first = before[i];
+    const page_token = first.next_page_token;
+    const same = i ? { iceberg_snapshot_id: String(snapshot) } : { delta_version: 0 };
+    const next = await reader.rowsPage(name, { ...same, page_token });
+    assert.deepEqual([...first.rows, ...next.rows], rows);
+    assert.deepEqual(await reader.rows(name, version), rows);
+    assert.deepEqual(await Array.fromAsync(reader.iterateRows(name, { ...version, limit: 1 })), rows);
+    assert.equal((await reader.rows(name)).length, 4);
+    await assert.rejects(reader.rowsPage(name, { page_token }), { status: 400 });
+    const missing = i ? { iceberg_snapshot_id: '9223372036854775807' } : { delta_version: 2 };
+    await assert.rejects(reader.rowsPage(name, { ...missing, page_token }), { status: 400 });
+    await assert.rejects(reader.rows(name, missing), { status: 404 });
+  }
+});
+
+test('historical rows follow renamed fields, reused names and current masks in both formats', async (t) => {
+  const { root, endpoint, settings } = await fixture(t);
+  const path = join(settings.warehouse, 'mapped');
+  const field = (name, type) => ({ name, type, nullable: true, metadata: {} });
+  const rows = [
+    { id: 1, code: 'private-1200' },
+    { id: 2, code: 'private-9000' },
+  ];
+  const source = await delta.createTable(
+    path,
+    { type: 'struct', fields: [field('id', 'integer'), field('code', 'string')] },
+    { columnMapping: 'name', rows },
+  );
+  const registered = await root.create('tables', {
+    ...table,
+    name: 'mapped',
+    storage_location: path,
+    columns: [
+      { name: 'id', type_name: 'INT' },
+      { name: 'code', type_name: 'STRING' },
+    ],
+  });
+  const ice = await connect(endpoint);
+  await ice.createTable(id, {
+    ...schema,
+    fields: [...schema.fields, { id: 2, name: 'code', type: 'string', required: false }],
+  });
+  await ice.append(id, rows);
+  const snapshot = (await ice.loadTableMetadata(id)).metadata['current-snapshot-id'];
+  const targets = [
+    [registered.full_name, { delta_version: source.version }],
+    ['main.sales.orders', { iceberg_snapshot_id: snapshot }],
+  ];
+  const before = await Promise.all(
+    targets.map(([name, version]) => root.rowsPage(name, { ...version, limit: 1 })),
+  );
+  await ice.updateSchema(id, (edit) => edit.renameColumn('code', 'card'));
+  await ice.updateSchema(id, (edit) => edit.addColumn('code', 'string'));
+  const renamed = await source.renameColumn('code', 'card');
+  const changed = await renamed.addColumns([field('code', 'string')]);
+  const file_name = String(changed.version).padStart(20, '0') + '.json';
+  const log = await stat(join(path, '_delta_log', file_name));
+  await root.request('POST', 'delta/preview/commits', {
+    table_id: registered.table_id,
+    table_uri: registered.storage_location,
+    commit_info: {
+      version: Number(changed.version),
+      file_name,
+      file_size: log.size,
+      timestamp: Date.now(),
+      file_modification_timestamp: Math.floor(log.mtimeMs),
+    },
+    metadata: {
+      schema: {
+        columns: [
+          { name: 'id', type_name: 'INT' },
+          { name: 'card', type_name: 'STRING' },
+          { name: 'code', type_name: 'STRING' },
+        ],
+      },
+    },
+  });
+  for (const [i, [name, version]] of targets.entries()) {
+    await assert.rejects(root.rowsPage(name, { ...version, page_token: before[i].next_page_token }), {
+      status: 400,
+    });
+    const prior = await root.rowsPage(name, { ...version, limit: 1 });
+    assert.deepEqual(prior.rows, [{ id: 1, card: 'private-1200', code: null }]);
+    await root.setPolicy(name, {
+      filter: { column: 'card', op: 'eq', value: 'private-9000' },
+      masks: { card: { type: 'last4' } },
+    });
+    await assert.rejects(root.rowsPage(name, { ...version, page_token: prior.next_page_token }), {
+      status: 400,
+    });
+    assert.deepEqual(await root.rows(name, version), [{ id: 2, card: '****9000', code: null }]);
+  }
+});
+
+test('historical Delta values agree with native reads after nested schema changes and widening', async (t) => {
+  const { root, settings } = await fixture(t);
+  const path = join(settings.warehouse, 'widened');
+  const field = (name, type) => ({ name, type, nullable: true, metadata: {} });
+  const fields = [
+    field('id', 'integer'),
+    field('qty', 'decimal(8,2)'),
+    field('day', 'date'),
+    field('profile', { type: 'struct', fields: [field('name', 'string')] }),
+    field('values', { type: 'array', elementType: 'integer', containsNull: true }),
+  ];
+  const original = await delta.createTable(
+    path,
+    { type: 'struct', fields },
+    {
+      columnMapping: 'id',
+      rows: [{ id: 7, qty: '-1.20', day: '2025-01-01', profile: { name: 'sample' }, values: [1, null, 3] }],
+    },
+  );
+  let current = await original.setProperties({ 'delta.enableTypeWidening': 'true' });
+  current = await current.widenColumn('id', 'long');
+  current = await current.widenColumn('qty', 'decimal(12,4)');
+  current = await current.widenColumn('day', 'timestamp_ntz');
+  current = await current.widenColumn(['values', 'element'], 'long');
+  current = await current.renameColumn(['profile', 'name'], 'label');
+  const registered = await root.create('tables', {
+    ...table,
+    storage_location: path,
+    columns: fields.map(({ name }) => ({ name })),
+  });
+  const pinned = await root.rows(registered.full_name, { delta_version: original.version });
+  assert.deepEqual(
+    pinned,
+    JSON.parse(JSON.stringify(await current.read(), (_, v) => (typeof v === 'bigint' ? String(v) : v))),
+  );
+  assert.deepEqual(pinned[0].values, ['1', null, '3']);
+  assert.equal(pinned[0].qty, '-1.2000');
+  assert.equal(pinned[0].day, '1735689600000000');
 });

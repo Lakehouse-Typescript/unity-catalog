@@ -383,3 +383,37 @@ test('a reader that reports a changed revision in an active scan stops the next 
   assert.equal((await rows.next()).value.id, 1);
   await assert.rejects(rows.next(), { code: 'STALE_PAGE_TOKEN' });
 });
+
+test('a historical scan requires one exact source selector and confirmation from its reader', async (t) => {
+  const calls = [];
+  const { root } = await fixture(t, {
+    readRows: (_, __, context) => {
+      const version = context.requestedVersion;
+      calls.push(version);
+      if (version === 0n) return [];
+      if (version === 1n) return [{ id: 1 }];
+      if (version === 2n) context.setSnapshot('latest');
+      context.setSnapshot('version-' + version, version === 3n ? 4n : version);
+      return [{ id: String(version) }];
+    },
+  });
+  await root.create('tables', table);
+  for (const options of [
+    { delta_version: -1 },
+    { delta_version: '0.5' },
+    { delta_version: '' },
+    { delta_version: 9007199254740992 },
+    { delta_version: '9223372036854775808' },
+    { iceberg_snapshot_id: 1 },
+    { delta_version: 1, iceberg_snapshot_id: 1 },
+  ]) {
+    await assert.rejects(root.rows(full, options), { status: 400 });
+  }
+  assert.deepEqual(calls, []);
+  for (const delta_version of [0, 1, 2])
+    await assert.rejects(root.rows(full, { delta_version }), { status: 501 });
+  await assert.rejects(root.rows(full, { delta_version: 3 }), { code: 'STALE_PAGE_TOKEN' });
+  const [row] = await root.rows(full, { delta_version: '9007199254740993' });
+  assert.equal(row.id, '9007199254740993');
+  assert.deepEqual(calls, [0n, 1n, 2n, 3n, 9007199254740993n]);
+});

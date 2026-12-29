@@ -12,6 +12,7 @@
 - [Grant access](docs/governance.md#give-an-analyst-access) to a role across catalogs, schemas and tables.
 - Use the [orders example](examples/orders.mjs) to filter rows by the reader’s region and show the last four digits of each account.
 - [Read a page or scan the table](docs/governance.md#read-a-page-or-scan-every-row) with the current grants, filters and masks applied to each page.
+- [Pin a Delta version or Iceberg snapshot](docs/governance.md#read-a-historical-version) to resume a governed read across appends and restarts.
 
 ## Discover related data
 

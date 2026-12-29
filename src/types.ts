@@ -230,14 +230,20 @@ export interface RowPageOptions {
   limit?: number;
   page_token?: string;
   signal?: AbortSignal;
+  /** Read a particular Delta log version, starting at zero. */
+  delta_version?: number | bigint | string;
+  /** Use bigint or decimal text for Iceberg IDs beyond JavaScript's safe integer range. */
+  iceberg_snapshot_id?: number | bigint | string;
 }
 export interface RowPage<T extends Row = Row> {
   rows: T[];
   next_page_token?: string;
 }
 export interface RowReadContext {
-  /** Identify the source revision before yielding the first row. */
-  setSnapshot(revision: string): void;
+  /** Requested Delta version or Iceberg snapshot ID, according to the table format. */
+  readonly requestedVersion?: bigint;
+  /** Identify the source revision before yielding rows. Confirm the selected ID for historical reads. */
+  setSnapshot(revision: string, selectedVersion?: bigint): void;
 }
 export interface PageOptions {
   catalog_name?: string;

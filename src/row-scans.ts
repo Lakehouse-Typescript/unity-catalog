@@ -13,13 +13,35 @@ function revision(value: string) {
   return createHash('sha256').update(value).digest('base64url');
 }
 
+function rowVersion(q: URLSearchParams, format: unknown): bigint | undefined {
+  const delta = q.getAll('delta_version');
+  const iceberg = q.getAll('iceberg_snapshot_id');
+  if (!delta.length && !iceberg.length) return;
+  if (delta.length + iceberg.length !== 1) invalid('Choose one Delta version or Iceberg snapshot ID');
+  if (format !== (delta.length ? 'DELTA' : 'ICEBERG')) invalid('Row version does not match the table format');
+  const value = (delta[0] ?? iceberg[0])!;
+  if (!/^\d{1,19}$/.test(value) || BigInt(value) > 9223372036854775807n)
+    invalid('Expected a nonnegative 64-bit integer for the row version');
+  return BigInt(value);
+}
+
 // A scan owns its signal across requests. Only the current request can interrupt a read.
-function openScan(read: NonNullable<CatalogOptions['readRows']>, table: TableInfo, expected?: string) {
+function openScan(
+  read: NonNullable<CatalogOptions['readRows']>,
+  table: TableInfo,
+  expected?: string,
+  requestedVersion?: bigint,
+) {
   const controller = new AbortController();
   let snapshot: string | undefined;
   async function* source() {
     yield* await read(table, controller.signal, {
-      setSnapshot(value) {
+      ...(requestedVersion !== undefined && { requestedVersion }),
+      setSnapshot(value, selectedVersion) {
+        if (requestedVersion !== undefined) {
+          if (selectedVersion === undefined) unsupported('The row reader must confirm the requested version');
+          if (selectedVersion !== requestedVersion) stale();
+        }
         const current = revision(value);
         if ((expected !== undefined && current !== expected) || (snapshot && snapshot !== current)) stale();
         snapshot = current;
@@ -95,10 +117,24 @@ export class RowScans {
     const paginate = bool(q.get('include_page_token') ?? true, 'include_page_token');
     const retain = paginate && bool(q.get('retain_scan') ?? false, 'retain_scan');
     const key = q.get('scan_id');
+    const version = rowVersion(q, e.details.data_source_format);
+    // An append can advance the catalog pointer without changing a pinned result.
+    // Keep the registered projection and policy in the cursor scope on every page.
+    const tableRevision =
+      version === undefined
+        ? e.updated_at
+        : [
+            String(version),
+            e.details.data_source_format,
+            e.full_name,
+            e.location,
+            e.details.columns,
+            e.internal.policy,
+          ];
     const scope = revision(
       JSON.stringify([
         e.id,
-        e.updated_at,
+        tableRevision,
         s.user.id,
         [...s.subjects].sort(),
         Object.entries(s.user.attributes ?? {}).sort(([a], [b]) => a.localeCompare(b)),
@@ -113,7 +149,8 @@ export class RowScans {
     return async () => {
       signal.throwIfAborted();
       const active = key ? this.#take(key, s.user.id, full, q.get('page_token')!) : undefined;
-      const scan = active ?? openScan(read, structuredClone(describe(e)) as unknown as TableInfo, expected);
+      const scan =
+        active ?? openScan(read, structuredClone(describe(e)) as unknown as TableInfo, expected, version);
       const abort = () => scan.controller.abort(signal.reason);
       signal.addEventListener('abort', abort, { once: true });
       let held = false;
@@ -127,6 +164,8 @@ export class RowScans {
           if (input === undefined) {
             const next = await scan.iterator.next();
             signal.throwIfAborted();
+            if (version !== undefined && !scan.snapshot)
+              unsupported('The row reader must confirm the requested version');
             if (next.done) break;
             input = object(next.value, 'row');
           }

@@ -72,13 +72,35 @@ for await (const row of reader.iterateRows(table, { limit: 2_000 })) {
 }
 ```
 
-Over HTTP, pass `next_page_token` back as `page_token`. The final page contains just `rows`. A token belongs to one table revision and reader context. Restart the scan after changes to the table, policy, reader context or source snapshot. Local reads check the Iceberg metadata pointer or the Delta table ID and version.
+Over HTTP, pass `next_page_token` back as `page_token`. The final page contains just `rows`. By default a token belongs to one table revision and reader context. Restart the scan after changes to the table, policy, reader context or source snapshot. Local reads check the Iceberg metadata pointer or the Delta table ID and version.
 
 Use `iterateRows()` for a full scan. It keeps one reader open across pages and checks grants, policy and reader identity on each request. The server holds at most one matching row of lookahead per paused scan. Breaking out of the loop releases the reader. Pass an `AbortSignal` as `signal` for cancellation.
 
 Use `rowsPage()` for independently replayable pages. Each request opens the source and skips previously matched rows. The same portable page token lets iteration resume after a server restart, a change of server, or 60 seconds of inactivity. Each server retains up to 128 paused iterators and uses portable pagination for additional scans.
 
 Custom readers should pin a snapshot for the life of the iterator and yield a stable order on each request. Call `context.setSnapshot(revision)` before yielding the first row to check the revision when resuming from a portable token. A reader can report a changed revision during iteration to stop the scan.
+
+### Read a historical version
+
+With `localRows`, choose a retained Delta log version or Iceberg snapshot ID on `rows`, `rowsPage` or `iterateRows`. A pinned scan continues across appends and catalog restarts. Reuse the same selector on each manual page. The iterator carries it forward automatically.
+
+```ts
+const saved = { delta_version: 0, limit: 250 };
+const page = await reader.rowsPage('retail.sales.orders', saved);
+if (page.next_page_token) {
+  const next = await reader.rowsPage('retail.sales.orders', { ...saved, page_token: page.next_page_token });
+  console.log(next.rows);
+}
+
+const snapshot = { iceberg_snapshot_id: '7804501900398463260' };
+for await (const row of reader.iterateRows('retail.sales.archive', snapshot)) console.log(row);
+```
+
+Pass a safe integer, bigint or decimal string. For HTTP requests use the `delta_version` or `iceberg_snapshot_id` query parameter with decimal digits. Source retention determines the available history.
+
+Historical reads apply today's registered columns, grants, filters and masks. Iceberg field IDs and Delta column mapping follow renames. Newly added fields use the format's defaults or null. After a registered schema or policy change, start a fresh scan with the same selector to use the new projection.
+
+A custom row reader receives the requested ID as `context.requestedVersion`, a bigint. Open that version and call `context.setSnapshot(stableRevision, selectedVersion)` with the actual ID before yielding rows, including for an empty result. Include the source identity and projection schema in the stable revision.
 
 ## Discover and revoke
 
