@@ -4,7 +4,7 @@ Give analysts access to orders in their own region while keeping account numbers
 
 Run the catalog as a Node.js REST server or embed it in your application. Store metadata in SQLite or PostgreSQL.
 
-Node.js 22.15+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/unity-catalog/blob/main/FEATURES.md) · [Server and client examples](docs/usage.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.15+ · [Quick start](#quick-start) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/unity-catalog/blob/main/FEATURES.md) · [Server and client examples](docs/usage.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
@@ -22,6 +22,12 @@ The row filter uses the analyst’s region, `eu`, to select order 101. The colum
 ```
 
 Change the analyst’s `attributes.region` from `'eu'` to `'us'` and run it again. The same request now returns order 102 with `****1099`. Both regions use the same mask.
+
+## Command line
+
+After `npm run build`, use `node dist/cli.js --help` for options or `node dist/cli.js --version` to check the version. The installed command is `unity-catalog`.
+
+Use `--identities` to load users for the local catalog server. The [governed metrics example](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/independent-packages.md#check-governed-metrics) shows how a regional filter and masked account values carry through to a revenue total.
 
 ## Guides
 
