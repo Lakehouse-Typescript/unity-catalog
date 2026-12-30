@@ -67,7 +67,10 @@
     "coverage": "npm run build && node --experimental-test-coverage --test --test-coverage-include=\"dist/**/*.js\" test/*.test.mjs",
     "test:reference": "npm run build && node scripts/test-reference.mjs",
     "test:openapi": "npm run build && node scripts/test-openapi.mjs",
-    "test:packed": "node scripts/test-packed.mjs"
+    "test:packed": "node scripts/test-packed.mjs",
+    "lint": "node scripts/lint.mjs",
+    "lint:folders": "node scripts/lint.mjs --folders",
+    "lint:code": "oxlint . --disable-nested-config --format unix"
   },
   "dependencies": {
     "iceberg-typescript": ">=0.10.0",
@@ -93,6 +96,7 @@
     "ajv": ">=8.0.0",
     "delta-typescript": ">=0.1.0",
     "mlflow-typescript": ">=0.1.0",
+    "oxlint": ">=1.95.0",
     "prettier": ">=3.0.0",
     "typescript": ">=5.9.0",
     "yaml": ">=2.0.0"
