@@ -129,6 +129,35 @@ test('ordered page tokens stay scoped across inserts, filters, schemas and disco
   assert.equal((await root.search({ tag: 'tier', value: 'gold' })).results.length, 1);
   await assert.rejects(root.update('tables', 'main.sales.d', { columns: [{ name: 'id' }] }), { status: 409 });
 });
+test('search resumes between kinds with the same name after a sparse first batch', async (t) => {
+  const { app, reader, root } = await fixture(t);
+  const local = app.as(admin);
+  for (let i = 0; i < 101; i++) {
+    await local.create('catalogs', { name: 'archive_' + i });
+  }
+  await root.create('tables', { ...table, comment: 'Quarterly REPORT' });
+  await root.create('volumes', { ...scope, name: 'orders', volume_type: 'MANAGED', comment: 'report' });
+  await root.grant('catalog', 'main', [{ principal: 'vera', add: ['BROWSE'] }]);
+  const first = await reader.search({ q: 'Report', max_results: 1 });
+  assert.deepEqual(
+    first.results.map((row) => row.kind),
+    ['table'],
+  );
+  assert.equal(first.results[0].browse_only, true);
+  assert.ok(first.next_page_token);
+  await root.drop('tables', 'main.sales.orders');
+  const page_token = first.next_page_token;
+  const last = await reader.search({ q: 'report', page_token, max_results: 1 });
+  assert.deepEqual(
+    last.results.map((row) => row.kind),
+    ['volume'],
+  );
+  assert.equal(last.results[0].full_name, 'main.sales.orders');
+  assert.equal(last.results[0].storage_location, undefined);
+  assert.equal(last.next_page_token, undefined);
+  await assert.rejects(reader.search({ q: 'orders', page_token }), { status: 400 });
+});
+
 test('volumes, views, functions and managed staging are independent typed resources', async (t) => {
   const { root, reader } = await fixture(t, { credentials: fakeCredentials });
   const volume = await root.create('volumes', { ...scope, name: 'files', volume_type: 'MANAGED' });

@@ -224,6 +224,40 @@ test('row pages count only matching rows and preserve masks through the last pag
   await assert.rejects(reader.rowsPage(full, { page_token: page.next_page_token }), { status: 403 });
 });
 
+test('row pages skip projection for filtered rows, replayed matches and lookahead', async (t) => {
+  const projected = [];
+  const { root, reader } = await fixture(t, {
+    readRows: function* () {
+      for (let id = 0; id < 6; id++) {
+        yield {
+          id,
+          region: id % 2 ? 'eu' : 'us',
+          get card() {
+            projected.push(id);
+            return 'private-000' + id;
+          },
+        };
+      }
+    },
+  });
+  await root.create('tables', table);
+  await grantRead(root);
+  await root.setPolicy(full, {
+    filter: { column: 'region', op: 'eq', attribute: 'region' },
+    masks: { card: { type: 'last4' } },
+  });
+  const first = await reader.rowsPage(full, { limit: 1 });
+  assert.deepEqual(first.rows, [{ id: 1, region: 'eu', card: '****0001' }]);
+  assert.deepEqual(projected, [1]);
+  const last = await reader.rowsPage(full, { page_token: first.next_page_token, limit: 2 });
+  assert.deepEqual(last.rows, [
+    { id: 3, region: 'eu', card: '****0003' },
+    { id: 5, region: 'eu', card: '****0005' },
+  ]);
+  assert.equal(last.next_page_token, undefined);
+  assert.deepEqual(projected, [1, 3, 5]);
+});
+
 test('governed scans stop on cancellation and changing source revisions', async (t) => {
   let version = 'one';
   const { root } = await fixture(t, {

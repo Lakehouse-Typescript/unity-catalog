@@ -137,19 +137,22 @@ export class Session {
       set.add(privilege);
     }
   }
-  async find(where: string, ...values: Value[]): Promise<Entity[]> {
+  async scan(where: string, ...values: Value[]): Promise<Entity[]> {
     const rows = await this.sql.query<Stored>('SELECT * FROM uc_objects WHERE ' + where, ...values);
-    return rows.map((row) => {
-      const entity: Entity = {
-        ...row,
-        created_at: Number(row.created_at),
-        updated_at: Number(row.updated_at),
-        details: JSON.parse(row.details),
-        internal: JSON.parse(row.internal),
-      };
-      this.cache.set(row.id, entity);
-      return entity;
-    });
+    return rows.map((row) => ({
+      ...row,
+      created_at: Number(row.created_at),
+      updated_at: Number(row.updated_at),
+      details: JSON.parse(row.details),
+      internal: JSON.parse(row.internal),
+    }));
+  }
+  async find(where: string, ...values: Value[]): Promise<Entity[]> {
+    const entities = await this.scan(where, ...values);
+    for (const entity of entities) {
+      this.cache.set(entity.id, entity);
+    }
+    return entities;
   }
   async byId(id: string): Promise<Entity> {
     return this.cache.get(id) ?? (await this.find('id=?', id))[0] ?? missing('Unknown resource ID');

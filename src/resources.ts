@@ -1,5 +1,6 @@
 import { configure, endpoint } from './storage-keys.js';
 import { isStorageLocationWithin } from 'iceberg-typescript/server';
+import { searchKey, searchable } from './database.js';
 import { type Session, type Entity, fresh } from './store.js';
 import type { Row, Kind, Privilege, Properties } from './types.js';
 import {
@@ -417,10 +418,8 @@ export async function search(s: Session, q: URLSearchParams) {
   let cursor = after;
   let last = '';
   while (true) {
-    const rows = await s.find(
-      "kind NOT IN ('staging','iceberg_draft','metastore','credential') AND (full_name||':'||kind)>? ORDER BY (full_name||':'||kind) LIMIT 100",
-      cursor,
-    );
+    // A sparse search can visit the entire catalog. Only cache parents needed for visibility.
+    const rows = await s.scan(`${searchable} AND ${searchKey}>? ORDER BY ${searchKey} LIMIT 100`, cursor);
     for (const e of rows) {
       cursor = e.full_name + ':' + e.kind;
       if (

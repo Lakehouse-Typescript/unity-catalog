@@ -5,7 +5,7 @@ import { denied, method, missing } from './errors.js';
 import { governance, permissions, roles } from './governance.js';
 import { iceberg } from './iceberg.js';
 import { audit, lineage } from './event-history.js';
-import { ingest } from './lineage.js';
+import { ingest, ingestBatch } from './lineage.js';
 import { addVersion, mlflow, versions } from './models.js';
 import { create, drop, exists, listing, search, stage, update } from './resources.js';
 import { describe, type Session } from './store.js';
@@ -25,7 +25,7 @@ export async function route(
   if (path[1] === '2.0' && path[2] === 'mlflow') return mlflow(s, path.slice(3), verb, q, b);
   if (path.join('/') === 'api/v1/lineage' && verb === 'POST') return ingest(s, b);
   if (path.join('/') === 'api/v1/lineage/batch' && verb === 'POST') {
-    for (const event of list(b.events, 'events')) await ingest(s, event);
+    await ingestBatch(s, list(b.events, 'events'));
     return new Response(null, { status: 204 });
   }
   if (path[1] !== '2.1' || path[2] !== 'unity-catalog') missing('Unknown API');

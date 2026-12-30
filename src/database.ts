@@ -12,6 +12,10 @@ export interface Database {
   close(): Promise<void>;
 }
 
+// Keep the index and the seek query on the exact key carried by search page tokens.
+export const searchKey = "(full_name||':'||kind)";
+export const searchable = "kind NOT IN ('staging','iceberg_draft','metastore','credential')";
+
 const ddl = [
   'CREATE TABLE IF NOT EXISTS uc_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
   `CREATE TABLE IF NOT EXISTS uc_objects (
@@ -23,6 +27,7 @@ const ddl = [
   )`,
   "CREATE INDEX IF NOT EXISTS uc_draft_time ON uc_objects(created_at) WHERE kind='iceberg_draft'",
   'CREATE INDEX IF NOT EXISTS uc_children ON uc_objects(parent_id,kind,full_name)',
+  `CREATE INDEX IF NOT EXISTS uc_search ON uc_objects(${searchKey}) WHERE ${searchable}`,
   'CREATE INDEX IF NOT EXISTS uc_locations ON uc_objects(location) WHERE location IS NOT NULL',
   `CREATE TABLE IF NOT EXISTS uc_location_prefixes (
     prefix TEXT NOT NULL, is_root INTEGER NOT NULL,

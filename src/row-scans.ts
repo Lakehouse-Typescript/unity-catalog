@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { CatalogError, invalid, unsupported } from './errors.js';
-import { project } from './governance.js';
+import { rowPolicy } from './governance.js';
 import { describe, type Session } from './store.js';
 import type { CatalogOptions, Row, TableInfo } from './types.js';
 import { bool, int, object, pageCursor } from './validate.js';
@@ -155,6 +155,7 @@ export class RowScans {
       signal.addEventListener('abort', abort, { once: true });
       let held = false;
       try {
+        const policy = rowPolicy(s, e);
         const rows: Row[] = [];
         let matched = active ? offset : 0;
         while (true) {
@@ -169,8 +170,7 @@ export class RowScans {
             if (next.done) break;
             input = object(next.value, 'row');
           }
-          const row = project(s, e, input);
-          if (!row || matched++ < offset) continue;
+          if (!policy.accepts(input) || matched++ < offset) continue;
           if (after && scan.snapshot !== expected) stale();
           if (rows.length === limit) {
             // One permitted lookahead distinguishes a full last page from a continuation.
@@ -180,7 +180,7 @@ export class RowScans {
             held = !!id;
             return { rows, next_page_token: next, ...(id && { scan_id: id }) };
           }
-          rows.push(row);
+          rows.push(policy.project(input));
           if (!paginate && rows.length === limit) break;
         }
         if (after && (scan.snapshot !== expected || matched < offset)) stale();

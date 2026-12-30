@@ -19,14 +19,34 @@ function run(name, eventTime = '2026-12-02T00:00:00.000Z', namespace = sales.nam
   });
 }
 
-async function send(endpoint, events) {
+async function send(endpoint, events, expectedStatus = 204) {
   const response = await fetch(endpoint + '/api/v1/lineage/batch', {
     method: 'POST',
     headers: { authorization: 'Bearer root', 'content-type': 'application/json' },
     body: JSON.stringify(events),
   });
-  assert.equal(response.status, 204, await response.text());
+  assert.equal(response.status, expectedStatus, await response.text());
 }
+
+test('lineage batch rolls back earlier inserts when a later event is invalid', async (t) => {
+  const { root, endpoint } = await fixture(t);
+  const batch = Array.from({ length: 201 }, (_, i) => run('rollback-' + i));
+  await send(endpoint, [...batch, {}], 400);
+  assert.deepEqual(await root.lineagePage(sales), { events: [] });
+  await send(endpoint, [batch[0]]);
+  assert.deepEqual(await root.lineagePage(sales), { events: [batch[0]] });
+});
+
+test('lineage indexes wide events once across duplicate inputs, events and retries', async (t) => {
+  const { root, endpoint } = await fixture(t);
+  const inputs = Array.from({ length: 401 }, (_, i) => ({ namespace: sales.namespace, name: 'input-' + i }));
+  const event = { ...run('wide'), inputs: [...inputs, inputs[0]] };
+  await send(endpoint, [event, event]);
+  await send(endpoint, [event]);
+  for (const dataset of ['input-0', 'input-200', 'input-400', sales.dataset]) {
+    assert.deepEqual(await root.lineagePage({ ...sales, dataset }), { events: [event] });
+  }
+});
 
 test('lineage continues past 1,000 tied events across a restart and newer writes', async (t) => {
   const { root, app, endpoint, settings } = await fixture(t);

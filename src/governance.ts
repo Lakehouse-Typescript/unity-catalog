@@ -4,6 +4,7 @@ import {
   privileges,
   type Condition,
   type Kind,
+  type Mask,
   type Policy,
   type Row,
   type Scalar,
@@ -272,33 +273,40 @@ export function activePolicy(s: Session, e: Entity) {
 export function rawAccess(s: Session, e: Entity) {
   if (activePolicy(s, e)) denied('Use governed rows for this table');
 }
-export function project(s: Session, e: Entity, input: Row): Row | undefined {
-  const p = activePolicy(s, e);
-  if (p?.filter && !matches(s, p.filter, input)) return;
-  const fields = (e.details.columns as Column[]).map(({ name }) => {
-    let v = Object.hasOwn(input, name) ? input[name] : null;
-    const mask = p?.masks && Object.hasOwn(p.masks, name) ? p.masks[name] : undefined;
-    if (mask && v != null) {
-      switch (mask.type) {
-        case 'null':
-          v = null;
-          break;
-        case 'redact':
-          v = mask.value;
-          break;
-        case 'sha256':
-          v = createHash('sha256').update(String(v)).digest('hex');
-          break;
-        case 'last4':
-          v = '****' + String(v).slice(-4);
-          break;
-        default:
-          denied();
-      }
-    }
-    return [name, v];
-  });
-  return Object.fromEntries(fields);
+function maskValue(value: unknown, mask?: Mask) {
+  if (!mask || value == null) {
+    return value;
+  }
+  switch (mask.type) {
+    case 'null':
+      return null;
+    case 'redact':
+      return mask.value;
+    case 'sha256':
+      return createHash('sha256').update(String(value)).digest('hex');
+    case 'last4':
+      return '****' + String(value).slice(-4);
+    default:
+      denied();
+  }
+}
+export function rowPolicy(s: Session, e: Entity) {
+  const { filter, masks } = activePolicy(s, e) ?? {};
+  const columns = (e.details.columns as Column[]).map(({ name }) => ({
+    name,
+    mask: masks && Object.hasOwn(masks, name) ? masks[name] : undefined,
+  }));
+  return {
+    accepts: (input: Row) => !filter || matches(s, filter, input),
+    project(input: Row): Row {
+      return Object.fromEntries(
+        columns.map(({ name, mask }) => {
+          const value = Object.hasOwn(input, name) ? input[name] : null;
+          return [name, maskValue(value, mask)];
+        }),
+      );
+    },
+  };
 }
 export async function governance(s: Session, e: Entity, route: string, verb: string, body: Row) {
   if (route === 'policies') {
