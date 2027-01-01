@@ -1,5 +1,9 @@
 # Govern access to a dataset
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [CLI](../README.md#command-line) · [Features](../FEATURES.md) · [Guide](usage.md)
+
+[Give an analyst access](#give-an-analyst-access) · [Apply filters and masks](#apply-filters-and-masks) · [Read a page or scan every row](#read-a-page-or-scan-every-row) · [Discover and revoke](#discover-and-revoke) · [Read audit and lineage history](#read-audit-and-lineage-history)
+
 A principal has an ID, optional groups and scalar attributes. The authentication callback supplies that identity on each request. The server resolves group and role membership from the authenticated identity and metastore.
 
 ## Give an analyst access

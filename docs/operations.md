@@ -1,5 +1,9 @@
 # Operate and verify the server
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [CLI](../README.md#command-line) · [Features](../FEATURES.md) · [Guide](usage.md)
+
+[Configuration](#configuration) · [Storage credentials](#storage-credentials) · [Persistence and recovery](#persistence-and-recovery) · [Verification commands](#verification-commands)
+
 ## Configuration
 
 | Option | CLI setting | Behavior |

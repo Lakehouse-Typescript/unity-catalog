@@ -1,3 +1,5 @@
+// Run `npm run demo` from the repository root.
+
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

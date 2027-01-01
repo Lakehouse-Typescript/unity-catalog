@@ -12,7 +12,7 @@ Run the [orders example](examples/orders.mjs) from the repository root. It write
 
 ```sh
 npm ci
-npm run example
+npm run demo
 ```
 
 The row filter uses the analyst’s region, `eu`, to select order 101. The column mask reveals the last four account digits.
@@ -31,7 +31,18 @@ Use `--identities` to load users for the local catalog server. The [governed met
 
 ## Install from source
 
-From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `unity-catalog` CLI.
+### Run the local CLI
+
+After `npm install` and `npm run build` in the repository root, use these commands to see the options and version for `unity-catalog`.
+
+```sh
+npm run --silent cli -- --help
+npm run --silent cli -- --version
+```
+
+### Test the npm archive
+
+Pack the checkout and install the archive in a temporary project. The final command prints the version of `unity-catalog` from that project.
 
 ```sh
 npm install

@@ -1,6 +1,6 @@
 # Unity Catalog features
 
-[Quick start](README.md) · [Server and client examples](docs/usage.md)
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Guide](docs/usage.md)
 
 ## Organize lakehouse assets
 

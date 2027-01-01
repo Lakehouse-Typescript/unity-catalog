@@ -1,5 +1,9 @@
 # Connect lakehouse clients
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [CLI](../README.md#command-line) · [Features](../FEATURES.md) · [Guide](usage.md)
+
+[Unity Catalog](#unity-catalog) · [Iceberg](#iceberg) · [Delta](#delta) · [MLflow](#mlflow) · [OpenLineage](#openlineage)
+
 Use the workspace origin for `endpoint`. The examples use a server at `http://127.0.0.1:8080`, a token in `UC_TOKEN` and a catalog named `retail`.
 
 ## Unity Catalog
