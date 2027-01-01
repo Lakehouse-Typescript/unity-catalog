@@ -69,7 +69,7 @@ The Delta client uses `temporary-table-credentials` when opening a table. Config
 
 Managed staging starts with `POST /staging-tables`. Send the returned `id` to the credential route, write the initial data, and create a managed table using the same name and `staging_location` as its `storage_location`. The table becomes visible on promotion. Use `GET /staging-tables?full_name=retail.sales.orders` to recover a reservation ID, including one created before the upgrade. Release the reservation with `DELETE /staging-tables/{id}`.
 
-The experimental `/delta/preview/commits` route accepts coordinated commits and tracks up to 1,000 outstanding versions per table. The GET endpoint accepts the upstream JSON body or equivalent query fields. Backfill advances the stored watermark and keeps a compact record of the accepted version and filename. Replaying that pair returns success, including after restarts. A different filename at the same version returns HTTP 409. The server checks the conversion base before publishing a UniForm Iceberg pointer. Converted Delta tables support Iceberg reads and use Delta for writes.
+The `/delta/preview/commits` preview route accepts coordinated commits and tracks up to 1,000 outstanding versions per table. The GET endpoint accepts the upstream JSON body or equivalent query fields. Backfill advances the stored watermark and keeps a compact record of the accepted version and filename. Replaying that pair returns success, including after restarts. A different filename at the same version returns HTTP 409. The server checks the conversion base before publishing a UniForm Iceberg pointer. Converted Delta tables support Iceberg reads and use Delta for writes.
 
 ## MLflow
 
