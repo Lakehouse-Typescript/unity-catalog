@@ -149,15 +149,15 @@ export class UnityCatalogClient {
       principal,
     });
   }
-  grant(kind: Kind, fullName: string, changes: Change[]) {
+  grant(kind: Kind, fullName: string, changes: readonly Change[]) {
     return this.request<Permissions>('PATCH', 'permissions/' + kind + '/' + segment(fullName), {
       changes: changes.map((change) => ({ add: [], remove: [], ...change })),
     });
   }
-  createRole(name: string, members: string[] = []) {
+  createRole(name: string, members: readonly string[] = []) {
     return this.request<{ name: string; members: string[] }>('POST', 'roles', { name, members });
   }
-  updateRole(name: string, changes: { add?: string[]; remove?: string[] }) {
+  updateRole(name: string, changes: { add?: readonly string[]; remove?: readonly string[] }) {
     return this.request<{ name: string; members: string[] }>('PATCH', 'roles/' + segment(name), changes);
   }
   setPolicy(table: string, policy: Policy | null) {

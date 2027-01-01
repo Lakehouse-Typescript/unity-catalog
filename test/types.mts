@@ -16,6 +16,11 @@ export async function checkConsumer(token: string) {
     authenticate: bearerTokens({ [token]: { id: 'owner', admin: true } }),
   });
   const c: UnityCatalogClient = app.as({ id: 'owner', admin: true });
+  const group = ['analyst'] as const;
+  await c.createRole('readers', group);
+  await c.updateRole('readers', { remove: group });
+  const access = [{ principal: 'readers', add: ['SELECT'] }] as const;
+  await c.grant('table', 'demo.dev.events', access);
   const table: TableInfo = await c.create('tables', {
     catalog_name: 'demo',
     schema_name: 'dev',

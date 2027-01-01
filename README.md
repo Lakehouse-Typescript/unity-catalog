@@ -4,7 +4,7 @@ Give analysts access to orders in their own region while keeping account numbers
 
 Run the catalog as a Node.js REST server or embed it in your application. Store metadata in SQLite or PostgreSQL.
 
-Node.js 22.15+ · [Quick start](#quick-start) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/unity-catalog/blob/main/FEATURES.md) · [Server and client examples](docs/usage.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.15+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/unity-catalog/blob/main/FEATURES.md) · [Server and client examples](docs/usage.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
@@ -28,6 +28,18 @@ Change the analyst’s `attributes.region` from `'eu'` to `'us'` and run it agai
 After `npm run build`, use `node dist/cli.js --help` for options or `node dist/cli.js --version` to check the version. The installed command is `unity-catalog`.
 
 Use `--identities` to load users for the local catalog server. The [governed metrics example](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/independent-packages.md#check-governed-metrics) shows how a regional filter and masked account values carry through to a revenue total.
+
+## Install from source
+
+From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `unity-catalog` CLI.
+
+```sh
+npm install
+app=$(mktemp -d)
+npm pack --silent --pack-destination "$app"
+npm --prefix "$app" install "$app"/*.tgz
+"$app/node_modules/.bin/unity-catalog" --version
+```
 
 ## Guides
 

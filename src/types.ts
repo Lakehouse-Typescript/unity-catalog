@@ -214,7 +214,7 @@ export interface EventPage<T> {
   events: T[];
   next_page_token?: string;
 }
-interface EventOptions {
+export interface EventOptions {
   max_results?: number;
   page_token?: string;
   signal?: AbortSignal;
@@ -290,8 +290,8 @@ export const privileges = [
 export type Privilege = (typeof privileges)[number];
 export interface Change {
   principal: string;
-  add?: Privilege[];
-  remove?: Privilege[];
+  add?: readonly Privilege[];
+  remove?: readonly Privilege[];
 }
 export interface Permissions {
   privilege_assignments: { principal: string; privileges: Privilege[] }[];
