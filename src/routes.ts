@@ -7,7 +7,7 @@ import { iceberg } from './iceberg.js';
 import { audit, lineage } from './event-history.js';
 import { ingest, ingestBatch } from './lineage.js';
 import { addVersion, mlflow, versions } from './models.js';
-import { create, drop, exists, listing, search, stage, update } from './resources.js';
+import { create, drop, dropStagingTable, exists, getStagingTable, listing, search, stage, update } from './resources.js';
 import { describe, type Session } from './store.js';
 import { collections, type Collection, type Row } from './types.js';
 import { bool, fullName, list, oneOf, qualified, str } from './validate.js';
@@ -50,23 +50,15 @@ export async function route(
     if (root === 'lineage' && verb === 'GET') return lineage(s, q);
     if (root === 'audit' && verb === 'GET') return audit(s, q);
     if (root === 'staging-tables' && verb === 'POST') return describe(await stage(s, b));
-    if (root === 'staging-tables' && verb === 'GET') {
-      const e = await s.lookup('staging', qualified(q.get('full_name'), 'table'));
-      if (!e) missing('Unknown staging table');
-      await s.use(e);
-      await s.require(e, 'MANAGE');
-      return describe(e);
-    }
+    if (root === 'staging-tables' && verb === 'GET')
+      return describe(await getStagingTable(s, qualified(q.get('full_name'), 'table')));
     if (/^temporary-(table|volume|model-version|path)-credentials$/.test(root) && verb === 'POST') {
       const scope = await scopeFor(s, root, b);
       return () => vend(s.options.credentials, scope);
     }
   }
   if (root === 'staging-tables' && id && parts.length === 2 && verb === 'DELETE') {
-    const e = await s.byId(id);
-    if (e.kind !== 'staging') missing('Unknown staging table');
-    await s.require(e, 'MANAGE');
-    await s.remove(e);
+    await dropStagingTable(s, id);
     return {};
   }
   if (!Object.hasOwn(collections, root)) missing('Unknown route');

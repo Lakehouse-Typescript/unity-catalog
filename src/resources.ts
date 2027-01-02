@@ -19,7 +19,7 @@ import {
   bool,
 } from './validate.js';
 import { allowExternal, dependents, exclusive, location, managed, protectExternalRoot } from './locations.js';
-import { invalid, conflict, denied, CatalogError } from './errors.js';
+import { invalid, conflict, denied, missing, CatalogError } from './errors.js';
 import { rawAccess, updateColumns } from './governance.js';
 import { applyUpdates } from './iceberg-metadata.js';
 
@@ -213,6 +213,21 @@ export async function create(s: Session, kind: Exclude<Kind, 'metastore'>, body:
   await s.insert(e);
   return e;
 }
+export async function getStagingTable(s: Session, name: string) {
+  const e = await s.lookup('staging', name);
+  if (!e) missing('Unknown staging table');
+  await s.use(e);
+  await s.require(e, 'MANAGE');
+  return e;
+}
+
+export async function dropStagingTable(s: Session, id: string) {
+  const e = await s.byId(id);
+  if (e.kind !== 'staging') missing('Unknown staging table');
+  await s.require(e, 'MANAGE');
+  await s.remove(e);
+}
+
 export async function stage(s: Session, b: Row, iceberg = false) {
   const full = fullName(b, 'table');
   const parent = await container(s, 'table', full);
